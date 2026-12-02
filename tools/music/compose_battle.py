@@ -5,8 +5,8 @@
 층(stem) 4개를 같은 길이의 루프로 뽑는다. 게임(scripts/systems/music.gd)이 먹 스타일 등급에 따라 층을 더한다.
   0 base   : 낮게 깔리는 드론, 판굿의 장구·북·징, 서브 베이스      (늘 나온다)
   1 drums  : 잘게 쪼갠 브레이크비트(킥·스네어·하이햇) + 리스 베이스 + 꽹과리 장단   (점·획부터)
-  2 gayageum: 가야금 16분음 리프, 농현(떨림)·추성(밀어 올리기)      (필·묵부터)
-  3 lead   : 호른 합주 선율(웅장한 메인) + 해금 꾸밈 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
+  2 gayageum: 가야금 16분음 리프, 농현(떨림)·추성(밀어 올리기) + 호른 합주 메인 선율   (필·묵부터)
+  3 lead   : 해금 꾸밈 선율 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
 사물놀이 네 악기(꽹과리·징·장구·북)가 모두 들어간다: 장구·북·징이 바탕을 깔고, 꽹과리가 브레이크와 함께 앞에서 이끈다.
 
 곡: 172 BPM, 4/4, D 계면조(D F G A C 단조 5음계). 32마디(약 44.7초) 루프.
@@ -596,7 +596,15 @@ def layer_gayageum():
                 break
             slide = 1.0 if (bar % 2 == 1 and k == 8) else 0.0
             place(s, at(b + k), gayageum(m, 1.2 * STEP, nonghyeon=0.12, slide=slide), accent * 0.7, pan=-0.3)
-    return reverb(s, wet=0.35, decay=0.55)
+    s = reverb(s, wet=0.35, decay=0.55)
+    # 호른 합주: 메인 선율을 한 옥타브 아래에서 웅장하게 (필 등급부터 가야금과 함께 들어온다).
+    # 뒤 16마디에서 해금이 달음질하는 자리는 긴 음으로 버틴다
+    horn_notes = []
+    for half in range(2):
+        for bar, st, ln, m in MELODY:
+            horn_notes.append(((bar + 16 * half) * 16 + st, ln, m - 12))
+    horns = reverb(horn_section(horn_notes), wet=0.5, decay=1.1, pre=0.03)
+    return s + horns * 0.75
 
 
 # ---------------------------------------------------------------- 층 3: 대금 선율 + 난타
@@ -636,20 +644,12 @@ def layer_lead():
                 continue
             kkeok = 1.0 if (ln >= 8 and (half == 1 or bar % 4 == 0)) else 0.0
             notes.append((b + st, ln, m, kkeok))
-    # 호른 합주가 메인: 선율을 한 옥타브 아래에서 웅장하게. 뒤 16마디의 달음질 자리는 긴 음으로 버틴다
-    horn_notes = []
-    for half in range(2):
-        for bar, st, ln, m in MELODY:
-            horn_notes.append(((bar + 16 * half) * 16 + st, ln, m - 12))
-    horns = horn_section(horn_notes)
-    horns = reverb(horns, wet=0.5, decay=1.1, pre=0.03)
-    # 해금은 호른 위에서 꾸밈: 원래 높이로 꺾고 떨며 얹는다 (조금 작게)
+    # 해금: 호른(층 2) 위에서 원래 높이로 꺾고 떨며 얹는다
     lead = haegeum(notes)
     s = new_stem()
-    s[:, 0] += lead * 0.75
-    s[:, 1] += lead * 0.9
+    s[:, 0] += lead * 0.95
+    s[:, 1] += lead * 1.1
     s = reverb(s, wet=0.3, decay=0.6)
-    s += horns * 1.6
     # 난타: 거꾸로 친 스네어로 마디를 빨아들이고, 비트크러시한 킥·스네어로 칸 사이를 메운다
     rev = SNARE[::-1]
     crushed_k = bitcrush(KICK, 4, 8)
