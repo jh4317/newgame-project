@@ -30,6 +30,7 @@ const HitEffects := preload("res://scripts/fx/hit_effects.gd")
 const ScreenFx := preload("res://scripts/fx/screen_fx.gd")
 const StyleMeter := preload("res://scripts/systems/style_meter.gd")
 const Sfx := preload("res://scripts/systems/sfx.gd")
+const Music := preload("res://scripts/systems/music.gd")
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 const ArenaLook := preload("res://scripts/proto/arena_look.gd")
 
@@ -276,6 +277,7 @@ var hit_fx: Node3D
 var screen_fx: CanvasLayer
 var style: CanvasLayer
 var sfx: Node
+var music: Node
 var ink_pulls := 0
 var enemies: Array[Node] = []
 var kills := 0
@@ -320,6 +322,8 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.set("listener", player)
+	music = Music.new()   # 먹 스타일 등급에 따라 층이 쌓이는 배경음악
+	add_child(music)
 	add_child(PauseMenu.new())  # Esc: 일시정지·설정 (음량, 임팩트 프레임)
 
 	hud = Hud.new()
@@ -787,6 +791,7 @@ func _process(delta: float) -> void:
 	if player and player.ink_trail and style:
 		var r := int(style.call("rank"))
 		player.ink_trail.set("rank", maxi(r, 0))
+		music.set("rank", r)
 		player.sword.set("rank", r)
 
 

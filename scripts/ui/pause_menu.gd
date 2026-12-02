@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## 일시정지·설정 메뉴 (GDD 8.2 설정, 접근성)
 ## Esc(패드 Start)로 열고 닫는다. 열려 있는 동안 게임이 멈춘다.
-##   - 효과음 음량 (0이면 끔)
+##   - 효과음 음량 / 음악 음량 (0이면 끔)
 ##   - 임팩트 프레임(흑백 번쩍임) 켜기/끄기 — 번쩍임에 민감한 사람을 위한 접근성 설정
 ##   - 계속하기 / 다시 시작 / 게임 종료
 ## 설정은 user://settings.cfg에 저장돼 다음 실행에도 유지된다.
@@ -10,12 +10,15 @@ extends CanvasLayer
 const SAVE_PATH := "user://settings.cfg"
 
 var sfx_volume := 100.0      # 0~100
+var music_volume := 80.0     # 0~100
 var impact_frames := true
 
 var _root: Control
 var _resume: Button
 var _volume: HSlider
 var _volume_label: Label
+var _music: HSlider
+var _music_label: Label
 var _impact: CheckButton
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 
@@ -66,6 +69,10 @@ func _apply() -> void:
 	if sfx:
 		sfx.set("enabled", sfx_volume > 0.5)
 		sfx.set("master_db", linear_to_db(maxf(sfx_volume, 1.0) / 100.0))
+	var music := get_tree().get_first_node_in_group("music")
+	if music:
+		music.set("enabled", music_volume > 0.5)
+		music.set("master_db", -4.0 + linear_to_db(maxf(music_volume, 1.0) / 100.0))
 	var fx := get_tree().get_first_node_in_group("combat_fx")
 	if fx:
 		fx.set("enabled", impact_frames)
@@ -76,12 +83,14 @@ func _load() -> void:
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 100.0)
+	music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 100.0)
 	impact_frames = bool(cfg.get_value("accessibility", "impact_frames", impact_frames))
 
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("accessibility", "impact_frames", impact_frames)
 	cfg.save(SAVE_PATH)
 
@@ -143,6 +152,18 @@ func _build() -> void:
 	box.add_child(_volume)
 	_on_volume_changed(sfx_volume)
 
+	_music_label = Label.new()
+	_music_label.add_theme_color_override("font_color", ink)
+	box.add_child(_music_label)
+	_music = HSlider.new()
+	_music.min_value = 0
+	_music.max_value = 100
+	_music.step = 5
+	_music.value = music_volume
+	_music.value_changed.connect(_on_music_changed)
+	box.add_child(_music)
+	_on_music_changed(music_volume)
+
 	_impact = CheckButton.new()
 	_impact.text = "임팩트 프레임 (흑백 번쩍임)"
 	_impact.button_pressed = impact_frames
@@ -181,6 +202,12 @@ func _button(text: String, on_pressed: Callable) -> Button:
 	b.custom_minimum_size.y = 42
 	b.pressed.connect(on_pressed)
 	return b
+
+
+func _on_music_changed(v: float) -> void:
+	music_volume = v
+	_music_label.text = "음악 음량  %d" % int(v) if v > 0.5 else "음악 음량  끔"
+	_apply()
 
 
 func _on_volume_changed(v: float) -> void:
