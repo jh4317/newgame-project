@@ -6,7 +6,7 @@
   0 base   : 낮게 깔리는 드론, 판굿의 장구·북·징, 서브 베이스      (늘 나온다)
   1 drums  : 잘게 쪼갠 브레이크비트(킥·스네어·하이햇) + 리스 베이스 + 꽹과리 장단   (점·획부터)
   2 gayageum: 가야금 16분음 리프, 농현(떨림)·추성(밀어 올리기)      (필·묵부터)
-  3 lead   : 해금 선율 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
+  3 lead   : 호른 합주 선율(웅장한 메인) + 해금 꾸밈 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
 사물놀이 네 악기(꽹과리·징·장구·북)가 모두 들어간다: 장구·북·징이 바탕을 깔고, 꽹과리가 브레이크와 함께 앞에서 이끈다.
 
 곡: 172 BPM, 4/4, D 계면조(D F G A C 단조 5음계). 32마디(약 44.7초) 루프.
@@ -276,6 +276,49 @@ def haegeum(notes, grit=1.0):
     resp /= 1.0 + (fr / 7000.0) ** 4
     out = np.fft.irfft(X * resp, n=len(out))
     out = np.tanh(out * 1.2 * grit) * 0.5                             # 세게 문지르는 거친 맛
+    return out
+
+
+def horn_section(notes, length=None, players=4, harmony=True):
+    """호른 합주: 금관의 웅장한 선율. 숨을 세게 불수록 배음이 열려 밝아지고(밝기 봉투), 첫음은 살짝 아래에서
+    올라붙는다(립 슬러). 4대가 조금씩 어긋난 음높이·박으로 함께 불어 넓게 퍼진다.
+    harmony=True면 길게 끄는 음(8칸 이상)에 5도 아래 화음을 더해 받친다.
+    notes: [(시작 칸, 길이 칸, midi)]. 돌려주는 값: (n, 2) 스테레오"""
+    n = length or N
+    out = np.zeros((n, 2))
+    voices = [(0.0, 0.0, -0.5), (0.07, 0.012, 0.5), (-0.06, 0.02, -0.2), (0.04, 0.008, 0.25)][:players]
+    for st, ln, m in notes:
+        parts = [(m, 1.0)]
+        if harmony and ln >= 8:
+            parts.append((m - 5, 0.55))           # 5도 아래 (5음계 안의 4도 위 = 같은 음이름 계열)
+        for pm, pg in parts:
+            for det, delay, pan in voices:
+                dur = ln * STEP
+                t = t_axis(dur + 0.25)
+                f0 = midi(pm + det)
+                scoop = -0.35 * np.exp(-t * 22.0)                              # 아래에서 올라붙는 첫음
+                vib = 0.08 * np.sin(2 * np.pi * 4.8 * t) * np.clip((t - 0.35) / 0.4, 0.0, 1.0)
+                f = f0 * 2.0 ** ((scoop + vib) / 12.0)
+                ph = 2 * np.pi * np.cumsum(f) / SR
+                swell = np.minimum(t / 0.09, 1.0) * (0.85 + 0.15 * np.minimum(t / 0.6, 1.0))
+                bright = 2.0 + 5.0 * swell                                    # 세게 불수록 배음이 열린다
+                tone = np.zeros_like(t)
+                for k in range(1, 16):
+                    if f0 * k > 6000.0:
+                        break
+                    tone += np.sin(ph * k) * np.exp(-k / bright)
+                tone += fft_filter(noise(len(t)), lo=f0, hi=f0 * 4, slope=1.5) * 0.05 * swell   # 숨
+                env = swell * np.clip((dur + 0.25 - t) / 0.22, 0.0, 1.0)
+                sig = tone * env * pg * 0.16
+                start = at(st) + int(delay * SR)
+                end = min(n, start + len(sig))
+                if start >= end:
+                    continue
+                a = (pan + 1.0) * np.pi / 4.0
+                out[start:end, 0] += sig[: end - start] * np.cos(a)
+                out[start:end, 1] += sig[: end - start] * np.sin(a)
+    # 호른의 따뜻한 몸통: 300~1200 Hz를 살리고 높은 쪽은 부드럽게 깎는다
+    out = fft_filter(out, lo=70.0, hi=2600.0, slope=1.5)
     return out
 
 
@@ -593,11 +636,20 @@ def layer_lead():
                 continue
             kkeok = 1.0 if (ln >= 8 and (half == 1 or bar % 4 == 0)) else 0.0
             notes.append((b + st, ln, m, kkeok))
+    # 호른 합주가 메인: 선율을 한 옥타브 아래에서 웅장하게. 뒤 16마디의 달음질 자리는 긴 음으로 버틴다
+    horn_notes = []
+    for half in range(2):
+        for bar, st, ln, m in MELODY:
+            horn_notes.append(((bar + 16 * half) * 16 + st, ln, m - 12))
+    horns = horn_section(horn_notes)
+    horns = reverb(horns, wet=0.5, decay=1.1, pre=0.03)
+    # 해금은 호른 위에서 꾸밈: 원래 높이로 꺾고 떨며 얹는다 (조금 작게)
     lead = haegeum(notes)
     s = new_stem()
-    s[:, 0] += lead * 1.25
-    s[:, 1] += lead * 1.45
+    s[:, 0] += lead * 0.75
+    s[:, 1] += lead * 0.9
     s = reverb(s, wet=0.3, decay=0.6)
+    s += horns * 1.6
     # 난타: 거꾸로 친 스네어로 마디를 빨아들이고, 비트크러시한 킥·스네어로 칸 사이를 메운다
     rev = SNARE[::-1]
     crushed_k = bitcrush(KICK, 4, 8)
@@ -691,6 +743,12 @@ def make_prelude():
     ld[:, 0] = lead * 1.3
     ld[:, 1] = lead * 1.45
     s += reverb(ld, wet=0.55, decay=0.9) * 0.9
+    # 호른: 4마디부터 길게 부풀며 드롭으로 끌고 간다 (D → F → A → 높은 D로 올라간다)
+    hn = horn_section([(64, 16, 57), (80, 16, 62), (96, 16, 65), (112, 12, 69)], length=n)
+    ramp = np.clip((np.arange(n) / SR - at(64) / SR) / (at(124) / SR - at(64) / SR), 0.0, 1.0)
+    hn *= (0.5 + 0.9 * ramp)[:, None]
+    hn[at(124):] = 0.0
+    s += reverb(hn, wet=0.5, decay=1.1, pre=0.03)[: n] * 1.5
     # 장구: 4마디부터 박 → 8분 → 16분으로 촘촘해진다
     for bar in range(4, PRE_BARS):
         b = bar * 16
