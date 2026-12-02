@@ -89,11 +89,6 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position = Vector3(0.0, 1.15, 0.0)
 	add_child(_pivot)
-	var blade := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.07, 0.04, 1.3)
-	blade.mesh = bm
-	blade.position = Vector3(0.45, 0.0, -0.75)
 	_blade_mat = StandardMaterial3D.new()
 	_blade_mat.albedo_color = Color(0.85, 0.87, 0.9)
 	_blade_mat.metallic = 0.8
@@ -101,8 +96,7 @@ func _ready() -> void:
 	_blade_mat.emission_enabled = true
 	_blade_mat.emission = Color(1, 1, 1)
 	_blade_mat.emission_energy_multiplier = 0.0  # 휘두를 때만 번쩍인다
-	blade.material_override = _blade_mat
-	_pivot.add_child(blade)
+	_build_sword_model()
 	_pivot.rotation.y = deg_to_rad(-35.0)  # 평소엔 살짝 비스듬히 든다
 
 	# 궤적 잔상용 재질 (모든 휘두르기가 공유)
@@ -121,6 +115,67 @@ func _ready() -> void:
 	_trail_ink_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_trail_ink_mat.vertex_color_use_as_albedo = true
 	_trail_ink_mat.render_priority = 1
+
+
+## 검 모양: 앞(-Z)으로 뻗는다. 손잡이(감은 끈) → 코등이 → 칼날(곧고 끝이 비스듬히 뾰족) + 칼등의 먹 홈, 손잡이 끝 고리와 술.
+## 손(player_model GRIP)은 z ≈ -0.14에서 손잡이를 쥔다. 칼날만 _blade_mat(휘두를 때 번쩍)을 쓴다
+func _build_sword_model() -> void:
+	var x := 0.45
+	var steel := _blade_mat
+	var ink := Color(0.07, 0.07, 0.1)
+	var wrap := Color(0.9, 0.86, 0.74)     # 미색 손잡이 끈 (옷의 미색과 같다)
+	var guard := Color(0.14, 0.12, 0.13)
+	var navy := Color(0.16, 0.22, 0.42)
+	var blade := MeshInstance3D.new()                                                        # 칼날
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.045, 0.035, 1.05)
+	blade.mesh = bm
+	blade.position = Vector3(x, 0.0, -0.74)
+	blade.material_override = steel
+	_pivot.add_child(blade)
+	var tip := MeshInstance3D.new()                                                          # 칼끝: 비스듬히 깎인 삼각
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.045, 0.2, 0.035)
+	pm.left_to_right = 1.0
+	tip.mesh = pm
+	tip.rotation_degrees = Vector3(-90, 0, 0)
+	tip.position = Vector3(x, 0.0, -1.365)
+	tip.material_override = steel
+	_pivot.add_child(tip)
+	_sword_box(Vector3(0.012, 0.038, 0.8), Vector3(x + 0.005, 0.0, -0.66), ink)                 # 칼등의 먹 홈
+	_sword_box(Vector3(0.14, 0.06, 0.04), Vector3(x, 0.0, -0.2), guard)                       # 코등이
+	_sword_box(Vector3(0.06, 0.045, 0.24), Vector3(x, 0.0, -0.06), navy)                       # 손잡이
+	for k in 4:
+		_sword_box(Vector3(0.065, 0.05, 0.02), Vector3(x, 0.0, -0.15 + 0.06 * k), wrap)         # 감은 끈
+	_sword_box(Vector3(0.07, 0.055, 0.04), Vector3(x, 0.0, 0.08), guard)                       # 손잡이 끝
+	_sword_box(Vector3(0.02, 0.12, 0.02), Vector3(x, -0.07, 0.1), wrap)                        # 술 끈
+	_sword_box(Vector3(0.04, 0.06, 0.04), Vector3(x, -0.15, 0.1), ink)                         # 먹 술
+	# 칼날 밖의 부품은 정점 색으로 메시 하나에 합친다 (그리기 호출 1번)
+	var hilt := MeshInstance3D.new()
+	hilt.mesh = _hilt_st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	hilt.material_override = mat
+	_pivot.add_child(hilt)
+
+
+var _hilt_st: SurfaceTool
+
+func _sword_box(size: Vector3, pos: Vector3, color: Color) -> void:
+	if _hilt_st == null:
+		_hilt_st = SurfaceTool.new()
+		_hilt_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bm := BoxMesh.new()
+	bm.size = size
+	var arr := bm.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for i in idx:
+		_hilt_st.set_color(color)
+		_hilt_st.set_normal(norms[i])
+		_hilt_st.add_vertex(verts[i] + pos)
 
 
 func _physics_process(delta: float) -> void:
