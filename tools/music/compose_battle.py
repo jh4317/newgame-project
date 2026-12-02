@@ -3,10 +3,11 @@
 
 모든 소리를 여기서 만든다 (샘플·외부 음원 없음) → 저작권 걱정이 없다.
 층(stem) 4개를 같은 길이의 루프로 뽑는다. 게임(scripts/systems/music.gd)이 먹 스타일 등급에 따라 층을 더한다.
-  0 base   : 낮게 깔리는 드론, 장구(궁편·채편), 서브 베이스          (늘 나온다)
-  1 drums  : 잘게 쪼갠 브레이크비트(킥·스네어·하이햇) + 리스 베이스   (점·획부터)
+  0 base   : 낮게 깔리는 드론, 판굿의 장구·북·징, 서브 베이스      (늘 나온다)
+  1 drums  : 잘게 쪼갠 브레이크비트(킥·스네어·하이햇) + 리스 베이스 + 꽹과리 장단   (점·획부터)
   2 gayageum: 가야금 16분음 리프, 농현(떨림)·추성(밀어 올리기)      (필·묵부터)
-  3 lead   : 대금 선율 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
+  3 lead   : 대금 선율 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
+사물놀이 네 악기(꽹과리·징·장구·북)가 모두 들어간다: 장구·북·징이 바탕을 깔고, 꽹과리가 브레이크와 함께 앞에서 이끈다.
 
 곡: 172 BPM, 4/4, D 계면조(D F G A C 단조 5음계). 32마디(약 44.7초) 루프.
 화성: | Dm | Dm | Dm | Dm | B♭ | B♭ | B♭ | B♭ | C | C | C | C | A | A | A | A | (2번)
@@ -144,8 +145,50 @@ def bitcrush(sig, bits=5, hold=6):
     return np.round(s * q) / q
 
 
+def kkwaenggwari(open_=True):
+    """꽹과리: 작은 놋쇠 징을 단단한 채로 친다. 어긋난(비조화) 높은 배음 + 쇠가 부딪는 잡음.
+    open_=True면 열어 둔 '갱'(울림이 남는다), False면 왼손으로 막은 '깍'(짧게 끊긴다)"""
+    t = t_axis(0.7 if open_ else 0.09)
+    partials = ((1210.0, 1.0), (1985.0, 0.8), (2790.0, 0.65), (3460.0, 0.5), (4590.0, 0.35), (5820.0, 0.25))
+    s = np.zeros_like(t)
+    for i, (f, g) in enumerate(partials):
+        beat = 1.0 + 0.25 * np.sin(2 * np.pi * (6.0 + 2.5 * i) * t)    # 놋쇠의 맥놀이
+        drop = 1.0 + 0.012 * np.exp(-t * 30.0)                        # 치는 순간 살짝 높다
+        s += np.sin(2 * np.pi * f * drop * t) * g * beat * np.exp(-t * ((5.0 + 2.0 * i) if open_ else 60.0))
+    s += fft_filter(noise(len(t)), lo=2500.0, hi=10000.0, slope=2.0) * np.exp(-t * (40.0 if open_ else 90.0)) * 1.2
+    return np.tanh(s * 0.9) * 0.6
+
+
+def jing():
+    """징: 큰 놋쇠 징. 낮은 울림이 천천히 부풀었다가 길게 흔들리며 사라진다 ('징~~')"""
+    t = t_axis(3.6)
+    s = np.zeros_like(t)
+    for f, g, d in ((118.0, 1.0, 0.9), (121.5, 0.6, 0.9), (262.0, 0.45, 1.3), (391.0, 0.3, 1.8), (553.0, 0.18, 2.4)):
+        wob = 1.0 + 0.004 * np.sin(2 * np.pi * 3.2 * t)              # 울림이 출렁인다
+        s += np.sin(2 * np.pi * f * wob * t) * g * np.exp(-t * d)
+    swell = np.minimum(t / 0.05, 1.0) * (0.75 + 0.25 * np.minimum(t / 0.35, 1.0))
+    s += fft_filter(noise(len(t)), hi=700.0) * np.exp(-t * 25.0) * 0.5  # 솜방망이가 닿는 소리
+    return s * swell * 0.55
+
+
+def buk(rim=False):
+    """북: 통이 큰 북. rim=False면 가죽 '둥', True면 북통을 치는 '딱'"""
+    if rim:
+        t = t_axis(0.08)
+        s = fft_filter(noise(len(t)), lo=1200.0, hi=4500.0, slope=2.0) * np.exp(-t * 70.0) * 1.6
+        s += np.sin(2 * np.pi * 760.0 * t) * np.exp(-t * 60.0) * 0.5
+        return np.tanh(s) * 0.6
+    t = t_axis(0.45)
+    f = 64.0 + 45.0 * np.exp(-t * 25.0)
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 9.0)
+    s += np.sin(2 * np.pi * np.cumsum(f * 1.7) / SR) * np.exp(-t * 16.0) * 0.25
+    s += fft_filter(noise(len(t)), hi=900.0) * np.exp(-t * 45.0) * 0.7
+    return np.tanh(s * 1.4) * 0.8
+
+
 KICK, SNARE, SNARE_B, HAT, HAT_O, CRASH = kick(), snare(), snare(1.6), hat(), hat(True), crash()
 KUNG, DEOK = janggu_kung(), janggu_deok()
+KKAENG, KKAK, JING, BUK, BUK_RIM = kkwaenggwari(True), kkwaenggwari(False), jing(), buk(), buk(True)
 
 
 # ---------------------------------------------------------------- 음 높이가 있는 악기
@@ -255,6 +298,16 @@ def layer_base():
         if bar % 4 == 3:   # 4마디마다 채편 '기덕' (꾸밈)
             place(s, at(b + 15), DEOK, 0.3, pan=0.45)
             place(s, at(b + 15.5), DEOK, 0.45, pan=0.45)
+    # 북: 장구 궁편과 엇갈려 '둥'을 깔고, 북통 '딱'으로 박을 짚는다 (가운데 조금 왼쪽)
+    for bar in range(BARS):
+        b = bar * 16
+        for k, g in ((0, 0.9), (6, 0.6), (8, 0.75), (13, 0.55)):
+            place(s, at(b + k), BUK, g, pan=-0.15)
+        for k in (4, 12):
+            place(s, at(b + k), BUK_RIM, 0.35, pan=-0.15)
+    # 징: 2마디마다 첫 박에 길게. 판이 한 바퀴 돌 때(8마디)는 더 세게
+    for bar in range(0, BARS, 2):
+        place(s, at(bar * 16), JING, 0.75 if bar % 8 == 0 else 0.5, pan=0.1)
     # 서브 베이스: 근음 사인 (층 1의 리스 베이스 밑을 받친다)
     for bar in range(BARS):
         f = midi(ROOTS[bar % 16])
@@ -333,6 +386,20 @@ def layer_drums():
             place(s, at(b + k), HAT_O if (hard and k % 8 == 6) else HAT, g, pan=0.35)
         if bar % 8 == 0:
             place(s, at(b), CRASH, 0.3, pan=-0.2)
+    # 꽹과리 장단 (휘모리 느낌): 열린 '갱'으로 박을 세우고 막은 '깍'으로 사이를 채운다. 오른쪽 조금
+    kkw = [(0, "갱", 1.0), (2, "깍", 0.5), (3, "깍", 0.45), (4, "갱", 0.7), (6, "갱", 0.6), (7, "깍", 0.45),
+           (8, "갱", 0.9), (10, "깍", 0.5), (11, "갱", 0.6), (12, "갱", 0.75), (14, "깍", 0.5), (15, "깍", 0.55)]
+    for bar in range(BARS):
+        b = bar * 16
+        for k, kind, g in kkw:
+            if bar % 4 == 3 and k >= 12:
+                continue   # 4마디 끝은 비워 두고 '달아치기'로
+            place(s, at(b + k), KKAENG if kind == "갱" else KKAK, g * 0.8, pan=0.25)
+        if bar % 4 == 3:
+            # 달아치기: 막은 소리로 32분음을 몰아치다 마지막에 열어 터뜨린다
+            for i in range(7):
+                place(s, at(b + 12 + 0.5 * i), KKAK, (0.35 + 0.08 * i) * 0.8, pan=0.25)
+            place(s, at(b + 15.5), KKAENG, 0.85, pan=0.25)
     # 리스 베이스: 어긋난 톱니 둘 + 걸림 → 낮게 깎는다. 근음을 길게 끌고, 10번째 칸에서 다시 친다
     bass = np.zeros(N)
     for bar in range(BARS):
@@ -434,6 +501,13 @@ def layer_lead():
                 place(s, at(b + k + 0.5), crushed_s, 0.32, pan=r.uniform(-0.6, 0.6))
             elif x < 0.18:
                 place(s, at(b + k + 0.5), crushed_k, 0.45)
+        if bar % 4 == 2:
+            # 꽹과리 몰아치기: 마디 뒤 반을 열린 '갱' 16분음으로 점점 세게 (판굿이 달아오른다)
+            for i in range(8):
+                place(s, at(b + 8 + i), KKAENG, 0.18 + 0.05 * i, pan=0.3)
+        if bar >= 16 and bar % 4 == 0:
+            for i in range(8):   # 뒤 16마디: 마디 첫머리를 32분음 '깍'으로 쪼갠다
+                place(s, at(b + 0.5 * i), KKAK, 0.3, pan=0.3)
         if bar % 4 == 1:
             # 64분음 말더듬기: 스네어를 점점 높게
             for i in range(8):
