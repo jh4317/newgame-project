@@ -261,6 +261,7 @@ var stage_results: Array = []   # 끝낸 스테이지마다 [이름, 시간, 최
 var _wave_alive := 0
 var _run_id := 0
 var _traveling := false
+var _stage_fresh := true    # 이 스테이지에 막 들어왔다 (음악을 전주부터)
 var _wave_banner: Label
 var _result: Label
 var _fade: ColorRect
@@ -399,6 +400,7 @@ func _build_stage(i: int) -> void:
 	_bake_navigation()
 	_exit_pos = STAGES[i]["exit"]
 	_exit = null
+	_stage_fresh = true
 
 
 func _stage_half() -> float:
@@ -586,6 +588,9 @@ func _restart_run() -> void:
 	wave = 0
 	_result.visible = false
 	sfx.call("play", "wave_start", 0.0, 0.85)  # 재시작
+	# 새 스테이지면 전주 → 드롭 → 본곡, 죽거나 R로 다시 시작하면 드롭부터 (같은 전주를 거듭 듣지 않게)
+	music.call("restart", not _stage_fresh)
+	_stage_fresh = false
 	_next_wave()
 
 
@@ -607,6 +612,8 @@ func _next_wave() -> void:
 	_show_banner("%s\n웨이브 %d / %d" % [STAGES[stage]["name"], wave, _waves().size()])
 	if wave > 1:
 		sfx.call("play", "wave_start", 0.0, 1.0 + 0.06 * (wave - 1))
+	if wave == _waves().size() and wave > 1:
+		music.call("drop")      # 마지막 웨이브: 다음 마디에 드롭을 한 번 더
 
 
 func _on_wave_enemy_down() -> void:

@@ -13,8 +13,12 @@
 화성: | Dm | Dm | Dm | Dm | B♭ | B♭ | B♭ | B♭ | C | C | C | C | A | A | A | A | (2번)
 뒤 16마디는 선율에 시김새(꺾기·떨기)를 더하고 브레이크를 더 잘게 자른다.
 
+곡의 흐름: 전주(8마디) → 드롭(8마디) → 본곡(32마디 루프, 층이 쌓인다). 마지막 웨이브에서 드롭을 한 번 더.
+  전주: 징이 울리고 대금 독주 → 장구가 점점 촘촘해지고 북·꽹과리가 몰아치며 상승음 → 마지막 박은 정적
+  드롭: 징·크래시·808 서브 드롭·큰 킥이 함께 터지고 네 층이 모두 가장 세게 (본곡 뒤 16마디 바탕)
+
 실행:  python3 tools/music/compose_battle.py <출력 폴더>
-      → battle_0_base.wav … battle_3_lead.wav (44.1 kHz 16비트 스테레오)
+      → battle_0_base.wav … battle_3_lead.wav, battle_prelude.wav, battle_drop.wav (44.1 kHz 16비트 스테레오)
 그다음 ogg로:  for f in <출력 폴더>/battle_*.wav; do ffmpeg -y -i "$f" -c:a libvorbis -q:a 5 assets/music/$(basename "${f%.wav}").ogg; done
 """
 import sys
@@ -515,6 +519,111 @@ def layer_lead():
     return s
 
 
+# ---------------------------------------------------------------- 전주 / 드롭 (한 번씩 흐르는 구간)
+
+PRE_BARS = 8
+DROP_BARS = 8
+
+
+def sec_stem(bars):
+    return np.zeros((at(bars * 16) + TAIL, 2))
+
+
+def place_sec(stem, start, sig, gain=1.0, pan=0.0):
+    end = min(len(stem), start + len(sig))
+    if start >= end:
+        return
+    seg = sig[: end - start] * gain
+    a = (pan + 1.0) * np.pi / 4.0
+    stem[start:end, 0] += seg * np.cos(a)
+    stem[start:end, 1] += seg * np.sin(a)
+
+
+def riser(dur):
+    """잡음이 위로 쓸려 올라가며 커진다 (드롭 직전)"""
+    t = t_axis(dur)
+    out = np.zeros_like(t)
+    seg = int(0.05 * SR)
+    for i in range(0, len(t), seg):
+        u = i / len(t)
+        fc = 300.0 * (30.0 ** u)
+        chunk = fft_filter(noise(seg * 2), lo=fc * 0.7, hi=fc * 1.4, slope=2.0)[:seg]
+        out[i:i + seg] += chunk[: len(out[i:i + seg])] * (0.15 + 0.85 * u ** 2)
+    return out * 1.6
+
+
+def sub_drop():
+    """808 서브 드롭: 낮은 음이 길게 떨어지며 바닥을 울린다"""
+    t = t_axis(2.2)
+    f = 30.0 + 55.0 * np.exp(-t * 1.6)
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 1.3)
+    return np.tanh(s * 1.8) * 0.9
+
+
+def make_prelude():
+    """전주 8마디: 징이 울리고 대금이 홀로 분다 → 4마디부터 장구가 점점 촘촘해지고
+    → 7마디에 북·꽹과리가 몰아치며 상승음이 차오른다 → 마지막 박은 숨을 멈춘다 (드롭 직전의 정적)"""
+    s = sec_stem(PRE_BARS)
+    n = len(s)
+    t = np.arange(n) / SR
+    # 드론: 2마디에 걸쳐 피어오른다
+    fade = np.clip(t / (2 * 16 * STEP), 0.0, 1.0)
+    drone = sum(np.sin(2 * np.pi * midi(m + d) * t) * g for m, g in ((38, 0.5), (45, 0.35), (50, 0.2)) for d in (-0.05, 0.05))
+    wind = fft_filter(noise(n), lo=500.0, hi=2000.0, slope=1.5)
+    bed = (drone * 0.1 + wind * 0.18) * fade
+    bed[at(PRE_BARS * 16 - 4):] = 0.0   # 마지막 박: 숨을 멈춘다
+    s[:, 0] += bed
+    s[:, 1] += np.roll(bed, 300)
+    place_sec(s, 0, JING, 1.0, pan=0.1)
+    place_sec(s, at(64), JING, 0.7, pan=0.1)
+    # 대금 독주: 길게 끌며 꺾고 떤다
+    lead = daegeum([(4, 26, 74, 1.0), (32, 8, 77, 0.0), (40, 12, 79, 1.0), (52, 12, 77, 0.0),
+                    (64, 16, 81, 1.0), (80, 8, 79, 0.0), (88, 8, 77, 0.0), (96, 22, 74, 1.0)])[: n]
+    ld = np.zeros((n, 2))
+    ld[:, 0] = lead * 0.85
+    ld[:, 1] = lead
+    s += reverb(ld, wet=0.55, decay=0.9) * 0.9
+    # 장구: 4마디부터 박 → 8분 → 16분으로 촘촘해진다
+    for bar in range(4, PRE_BARS):
+        b = bar * 16
+        step = {4: 4, 5: 2, 6: 1, 7: 1}[bar]
+        for k in range(0, 16, step):
+            if bar == 7 and k >= 12:
+                break
+            g = 0.3 + 0.08 * (bar - 4) + (0.15 if k % 4 == 0 else 0.0)
+            place_sec(s, at(b + k), DEOK, g, pan=0.45)
+        place_sec(s, at(b), KUNG, 0.7, pan=-0.45)
+        place_sec(s, at(b + 8), KUNG, 0.55, pan=-0.45)
+    # 북: 6~7마디 박마다 점점 세게
+    for i, k in enumerate(range(96, 124, 4)):
+        place_sec(s, at(k), BUK, 0.45 + 0.08 * i, pan=-0.15)
+    # 꽹과리: 7마디 '깍' 32분음 몰아치기, 점점 세게
+    for i in range(24):
+        place_sec(s, at(112 + 0.5 * i), KKAK, 0.2 + 0.03 * i, pan=0.25)
+    # 상승음 (6~7마디) + 거꾸로 친 크래시가 드롭 첫 박으로 빨려 든다
+    rs = riser((at(124) - at(96)) / SR) * 0.5
+    place_sec(s, at(96), rs, 1.0)
+    rc = CRASH[::-1][-int(0.9 * SR):]
+    place_sec(s, at(PRE_BARS * 16) - len(rc), rc, 0.7)
+    out = s[: at(PRE_BARS * 16)].copy()
+    return out
+
+
+def make_drop(stems_hard):
+    """드롭 8마디: 첫 박에 징·크래시·서브 드롭·큰 킥이 함께 터지고, 네 층이 모두 가장 센 소리(뒤 16마디 구간)로 몰아친다"""
+    s = stems_hard.copy()
+    place_sec(s, 0, JING, 1.1, pan=0.1)
+    place_sec(s, 0, CRASH, 0.9, pan=-0.2)
+    place_sec(s, 0, sub_drop(), 0.9)
+    place_sec(s, 0, KICK, 1.2)
+    place_sec(s, 0, KKAENG, 1.0, pan=0.25)
+    # 4마디째에 한 번 더: 징 + 꽹과리 '갱' 연타
+    place_sec(s, at(64), JING, 0.8, pan=0.1)
+    for i in range(8):
+        place_sec(s, at(56 + i), KKAENG, 0.3 + 0.06 * i, pan=0.25)
+    return s
+
+
 # ---------------------------------------------------------------- 마무리
 
 def fold(stem):
@@ -522,6 +631,15 @@ def fold(stem):
     out = stem[:LOOP].copy()
     out[:TAIL] += stem[LOOP:LOOP + TAIL]
     return out
+
+
+def soft_limit(x, knee=0.7, ceiling=0.95):
+    """knee 위는 tanh로 부드럽게 눌러 ceiling을 넘지 않게"""
+    ax = np.abs(x)
+    over = ax > knee
+    y = x.copy()
+    y[over] = np.sign(x[over]) * (knee + (ceiling - knee) * np.tanh((ax[over] - knee) / (ceiling - knee)))
+    return y
 
 
 def write_wav(path, stem):
@@ -545,8 +663,20 @@ def main():
     for i, (s, name) in enumerate(zip(stems, names)):
         write_wav(f"{out_dir}/battle_{i}_{name}.wav", s * g)
         print(f"battle_{i}_{name}.wav  peak {np.max(np.abs(s * g)):.2f}")
-    write_wav(f"{out_dir}/battle_full_preview.wav", sum(stems) * g)
+    full = sum(stems)
+    write_wav(f"{out_dir}/battle_full_preview.wav", full * g)
     print(f"loop {LOOP / SR:.2f} s, {BARS} bars at {BPM} BPM")
+    # 전주와 드롭은 층을 나누지 않은 한 줄. 드롭은 본곡의 뒤 16마디(가장 센 구간) 첫 8마디를 바탕으로 한다
+    prelude = make_prelude()
+    drop = make_drop(full[at(16 * 16): at(16 * 16) + at(DROP_BARS * 16)])
+    # 드롭은 곡에서 가장 커야 한다: 전체를 줄이지 않고 터지는 순간의 꼭대기만 눌러 준다 (소프트 리미터)
+    prelude = soft_limit(prelude * g)
+    drop = soft_limit(drop * g * 1.15)
+    write_wav(f"{out_dir}/battle_prelude.wav", prelude)
+    write_wav(f"{out_dir}/battle_drop.wav", drop)
+    print(f"prelude {len(prelude) / SR:.2f} s, drop {len(drop) / SR:.2f} s")
+    # 미리 듣기: 전주 → 드롭 → 본곡 전체 한 바퀴
+    write_wav(f"{out_dir}/battle_song_preview.wav", np.concatenate([prelude, drop, full * g]))
 
 
 if __name__ == "__main__":
