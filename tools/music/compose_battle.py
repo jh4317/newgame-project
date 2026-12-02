@@ -6,7 +6,7 @@
   0 base   : 낮게 깔리는 드론, 판굿의 장구·북·징, 서브 베이스      (늘 나온다)
   1 drums  : 잘게 쪼갠 브레이크비트(킥·스네어·하이햇) + 리스 베이스 + 꽹과리 장단   (점·획부터)
   2 gayageum: 가야금 16분음 리프, 농현(떨림)·추성(밀어 올리기)      (필·묵부터)
-  3 lead   : 대금 선율 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
+  3 lead   : 해금 선율 + 꽹과리 몰아치기 + 브레이크코어식 난타(32·64분 롤, 거꾸로 친 스네어, 비트크러시)  (농묵·일필휘지)
 사물놀이 네 악기(꽹과리·징·장구·북)가 모두 들어간다: 장구·북·징이 바탕을 깔고, 꽹과리가 브레이크와 함께 앞에서 이끈다.
 
 곡: 172 BPM, 4/4, D 계면조(D F G A C 단조 5음계). 32마디(약 44.7초) 루프.
@@ -14,8 +14,8 @@
 뒤 16마디는 선율에 시김새(꺾기·떨기)를 더하고 브레이크를 더 잘게 자른다.
 
 곡의 흐름: 전주(8마디) → 드롭(8마디) → 본곡(32마디 루프, 층이 쌓인다). 마지막 웨이브에서 드롭을 한 번 더.
-  전주: 징이 울리고 대금 독주 → 장구가 점점 촘촘해지고 북·꽹과리가 몰아치며 상승음 → 마지막 박은 정적
-  드롭: 징·크래시·808 서브 드롭·큰 킥이 함께 터지고 네 층이 모두 가장 세게 (본곡 뒤 16마디 바탕)
+  전주: 징이 울리고 해금 독주 → 장구가 점점 촘촘해지고 북·꽹과리가 몰아치며 상승음 → 마지막 박은 정적
+  드롭: 첫 박에 추임새 '얼쑤!'와 징·크래시·808 서브 드롭·큰 킥이 함께 터지고 네 층이 모두 가장 세게 (본곡 뒤 16마디 바탕), 4마디째 '어이!'
 
 실행:  python3 tools/music/compose_battle.py <출력 폴더>
       → battle_0_base.wav … battle_3_lead.wav, battle_prelude.wav, battle_drop.wav (44.1 kHz 16비트 스테레오)
@@ -152,15 +152,18 @@ def bitcrush(sig, bits=5, hold=6):
 def kkwaenggwari(open_=True):
     """꽹과리: 작은 놋쇠 징을 단단한 채로 친다. 어긋난(비조화) 높은 배음 + 쇠가 부딪는 잡음.
     open_=True면 열어 둔 '갱'(울림이 남는다), False면 왼손으로 막은 '깍'(짧게 끊긴다)"""
-    t = t_axis(0.7 if open_ else 0.09)
-    partials = ((1210.0, 1.0), (1985.0, 0.8), (2790.0, 0.65), (3460.0, 0.5), (4590.0, 0.35), (5820.0, 0.25))
+    t = t_axis(0.8 if open_ else 0.1)
+    partials = ((1180.0, 1.0), (1530.0, 0.6), (1985.0, 0.9), (2790.0, 0.8), (3460.0, 0.7), (4170.0, 0.5),
+                (4590.0, 0.5), (5820.0, 0.4), (7060.0, 0.3), (8350.0, 0.2))
     s = np.zeros_like(t)
     for i, (f, g) in enumerate(partials):
-        beat = 1.0 + 0.25 * np.sin(2 * np.pi * (6.0 + 2.5 * i) * t)    # 놋쇠의 맥놀이
-        drop = 1.0 + 0.012 * np.exp(-t * 30.0)                        # 치는 순간 살짝 높다
-        s += np.sin(2 * np.pi * f * drop * t) * g * beat * np.exp(-t * ((5.0 + 2.0 * i) if open_ else 60.0))
-    s += fft_filter(noise(len(t)), lo=2500.0, hi=10000.0, slope=2.0) * np.exp(-t * (40.0 if open_ else 90.0)) * 1.2
-    return np.tanh(s * 0.9) * 0.6
+        beat = 1.0 + 0.3 * np.sin(2 * np.pi * (6.0 + 2.5 * i) * t)     # 놋쇠의 맥놀이
+        drop = 1.0 + 0.02 * np.exp(-t * 40.0)                         # 치는 순간 살짝 높다
+        s += np.sin(2 * np.pi * f * drop * t + i) * g * beat * np.exp(-t * ((4.0 + 1.6 * i) if open_ else 55.0))
+    # 채가 놋쇠를 때리는 순간: 아주 짧고 센 '깡' (귀를 찌르는 앞머리)
+    s += fft_filter(noise(len(t)), lo=2000.0, hi=12000.0, slope=2.0) * np.exp(-t * 160.0) * 4.0
+    s += fft_filter(noise(len(t)), lo=3000.0, hi=10000.0, slope=2.0) * np.exp(-t * (30.0 if open_ else 80.0)) * 1.4
+    return np.tanh(s * 1.6) * 0.85
 
 
 def jing():
@@ -236,6 +239,108 @@ def daegeum(notes):
         chung = np.tanh(np.sin(ph * 2.0) * 3.0) * 0.08 * (0.5 + depth)  # 청: 갈대막의 지글거림
         env = np.minimum(t / 0.045, 1.0) * np.clip((dur + 0.12 - t) / 0.12, 0.0, 1.0)
         place_mono(out, start, (tone * 0.8 + breath * 0.35 + chung) * env * 0.45)
+    return out
+
+
+def haegeum(notes, grit=1.0):
+    """해금: 활로 줄을 문지르는 두 줄 찰현악기. 톱니파처럼 배음이 가득한 소리에 코맹맹이 울림(1~3 kHz)을 얹고,
+    활 긁는 잡음과 깊은 농현(떨기)·미끄러짐(밀고 꺾기)으로 거칠고 끈질기게 운다.
+    notes: [(시작 칸, 길이 칸, midi, 꺾기)]. grit: 거칠기 (활을 세게 누른다)"""
+    out = np.zeros(N)
+    for i, (st, ln, m, kkeok) in enumerate(notes):
+        start, dur = at(st), ln * STEP
+        t = t_axis(dur + 0.1)
+        f0 = midi(m)
+        prev = notes[i - 1][2] if i > 0 and notes[i - 1][0] + notes[i - 1][1] >= st - 0.01 else m
+        glide = (prev - m) * np.exp(-t * 18.0)                        # 앞 음에서 손으로 밀어 미끄러져 온다
+        bend = -kkeok * 1.5 * np.exp(-t * 7.0)                        # 아래에서 밀어 올리는 꺾기 (해금은 크게 민다)
+        depth = 0.55 * np.clip((t - 0.12) / 0.35, 0.0, 1.0)           # 길게 끌수록 깊게 떠는 농현
+        vib = depth * np.sin(2 * np.pi * 6.2 * t + 0.6 * np.sin(2 * np.pi * 0.9 * t))
+        f = f0 * 2.0 ** ((glide + bend + vib) / 12.0)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        tone = np.zeros_like(t)
+        for k in range(1, 18):                                        # 배음 가득 (활의 톱니 운동)
+            if f0 * k > 9000.0:
+                break
+            tone += np.sin(ph * k) / k ** 0.85
+        bow = noise(len(t)) * (0.35 + 0.4 * np.exp(-t * 12.0))        # 활 긁는 소리, 긋는 순간 세다
+        bow *= 0.5 + 0.5 * np.abs(np.sin(ph * 0.5))                   # 줄의 떨림에 묶인 잡음
+        env = np.minimum(t / 0.03, 1.0) * np.clip((dur + 0.1 - t) / 0.08, 0.0, 1.0)
+        env *= 1.0 + 0.25 * np.sin(2 * np.pi * 2.5 * t) * depth       # 활을 밀고 당기는 세기 출렁임
+        place_mono(out, start, (tone + bow * 0.6) * env)
+    # 코맹맹이 울림: 울림통(대나무 통 + 오동나무 복판)의 봉우리 셋을 키우고, 낮은 쪽은 걷어 낸다
+    X = np.fft.rfft(out)
+    fr = np.fft.rfftfreq(len(out), 1.0 / SR)
+    resp = 0.35 + sum(a / (1.0 + ((fr - fc) / bw) ** 2) for fc, bw, a in ((1150.0, 250.0, 1.6), (2300.0, 400.0, 1.1), (3400.0, 600.0, 0.6)))
+    resp /= 1.0 + (300.0 / np.maximum(fr, 1.0)) ** 4
+    resp /= 1.0 + (fr / 7000.0) ** 4
+    out = np.fft.irfft(X * resp, n=len(out))
+    out = np.tanh(out * 1.2 * grit) * 0.5                             # 세게 문지르는 거친 맛
+    return out
+
+
+def voice(phonemes, f0_start, f0_peak, f0_end, gain=1.0):
+    """추임새 목소리: 성대 떨림(배음 가득한 펄스) + 모음 공명(포먼트) + 자음 잡음.
+    phonemes: [(소리, 길이 초, 포먼트 [(F, 폭, 크기)…] 또는 "s"(치찰음))]. 음높이는 시작 → 꼭대기 → 끝으로 움직인다"""
+    total = sum(d for _, d, _ in phonemes)
+    t = t_axis(total + 0.05)
+    u = np.clip(t / total, 0.0, 1.0)
+    f0 = np.where(u < 0.45, f0_start + (f0_peak - f0_start) * (u / 0.45), f0_peak + (f0_end - f0_peak) * ((u - 0.45) / 0.55))
+    f0 *= 1.0 + 0.02 * np.sin(2 * np.pi * 7.0 * t)                    # 소리 지를 때의 떨림
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    src = sum(np.sin(ph * k) / k for k in range(1, 40) if True)       # 성대 펄스 (톱니에 가깝다)
+    src += noise(len(t)) * 0.25                                       # 숨
+    out = np.zeros_like(t)
+    pos = 0.0
+    xf = int(0.025 * SR)
+    for name, dur, form in phonemes:
+        a, b = int(pos * SR), int((pos + dur) * SR)
+        a0, b0 = max(0, a - xf), min(len(t), b + xf)
+        seg_len = b0 - a0
+        if form == "s":
+            seg = fft_filter(noise(seg_len), lo=3800.0, hi=9500.0, slope=2.0) * 2.5
+        else:
+            X = np.fft.rfft(src[a0:b0])
+            fr = np.fft.rfftfreq(seg_len, 1.0 / SR)
+            resp = sum(g / (1.0 + ((fr - F) / bw) ** 2) for F, bw, g in form)
+            seg = np.fft.irfft(X * resp, n=seg_len)
+        w = np.ones(seg_len)
+        ramp = min(xf, seg_len // 2)
+        w[:ramp] = np.linspace(0.0, 1.0, ramp)
+        w[-ramp:] = np.linspace(1.0, 0.0, ramp)
+        out[a0:b0] += seg * w
+        pos += dur
+    env = np.minimum(t / 0.02, 1.0) * np.clip((total + 0.05 - t) / 0.12, 0.0, 1.0)
+    out *= env
+    return np.tanh(out / (np.max(np.abs(out)) + 1e-9) * 1.8) * 0.8 * gain
+
+
+# 모음 포먼트 (남자 목소리, 소리 지를 때라 F1이 높다): (중심 Hz, 폭 Hz, 크기)
+V_EO = [(650, 90, 1.0), (1080, 110, 0.7), (2500, 160, 0.3)]   # ㅓ
+V_U = [(340, 70, 1.0), (760, 90, 0.55), (2300, 160, 0.2)]     # ㅜ
+V_L = [(360, 80, 0.6), (1300, 150, 0.35), (2700, 200, 0.15)]  # ㄹ
+V_EI = [(560, 90, 1.0), (1750, 150, 0.6), (2600, 180, 0.3)]   # 어이의 ㅣ쪽
+
+
+def chuimsae_eolssu():
+    """추임새 '얼쑤!': 얼~ 하고 끌어올렸다가 쑤! 하고 내리꽂는다. 세 사람이 함께 (조금씩 어긋나게)"""
+    ph = [("eo", 0.16, V_EO), ("l", 0.06, V_L), ("ss", 0.09, "s"), ("u", 0.26, V_U)]
+    out = np.zeros(int(0.75 * SR))
+    for k, (detune, delay, g) in enumerate(((1.0, 0.0, 1.0), (1.04, 0.018, 0.6), (0.95, 0.032, 0.55))):
+        v = voice(ph, 190 * detune, 290 * detune, 210 * detune, g)
+        d = int(delay * SR)
+        out[d:d + len(v)] += v[: len(out) - d]
+    return out
+
+
+def chuimsae_eoi():
+    """받는 소리 '어이!': 짧고 높게 치고 올라간다"""
+    ph = [("eo", 0.12, V_EO), ("i", 0.2, V_EI)]
+    out = np.zeros(int(0.55 * SR))
+    for k, (detune, delay, g) in enumerate(((1.0, 0.0, 1.0), (1.05, 0.02, 0.6))):
+        v = voice(ph, 230 * detune, 330 * detune, 280 * detune, g)
+        d = int(delay * SR)
+        out[d:d + len(v)] += v[: len(out) - d]
     return out
 
 
@@ -398,12 +503,15 @@ def layer_drums():
         for k, kind, g in kkw:
             if bar % 4 == 3 and k >= 12:
                 continue   # 4마디 끝은 비워 두고 '달아치기'로
-            place(s, at(b + k), KKAENG if kind == "갱" else KKAK, g * 0.8, pan=0.25)
+            place(s, at(b + k), KKAENG if kind == "갱" else KKAK, g * 1.15, pan=0.3)
+            if kind == "갱":   # 부쇠: 두 번째 꽹과리가 살짝 늦게 같은 박을 받친다 (두 대가 맞부딪는 판굿 소리)
+                place(s, at(b + k) + int(0.012 * SR), resample(KKAENG, 1.06), g * 0.6, pan=-0.3)
         if bar % 4 == 3:
             # 달아치기: 막은 소리로 32분음을 몰아치다 마지막에 열어 터뜨린다
             for i in range(7):
-                place(s, at(b + 12 + 0.5 * i), KKAK, (0.35 + 0.08 * i) * 0.8, pan=0.25)
-            place(s, at(b + 15.5), KKAENG, 0.85, pan=0.25)
+                place(s, at(b + 12 + 0.5 * i), KKAK, (0.35 + 0.08 * i) * 1.15, pan=0.3)
+            place(s, at(b + 15.5), KKAENG, 1.2, pan=0.3)
+            place(s, at(b + 15.5) + int(0.012 * SR), resample(KKAENG, 1.06), 0.7, pan=-0.3)
     # 리스 베이스: 어긋난 톱니 둘 + 걸림 → 낮게 깎는다. 근음을 길게 끌고, 10번째 칸에서 다시 친다
     bass = np.zeros(N)
     for bar in range(BARS):
@@ -485,11 +593,11 @@ def layer_lead():
                 continue
             kkeok = 1.0 if (ln >= 8 and (half == 1 or bar % 4 == 0)) else 0.0
             notes.append((b + st, ln, m, kkeok))
-    lead = daegeum(notes)
+    lead = haegeum(notes)
     s = new_stem()
-    s[:, 0] += lead * 0.85
-    s[:, 1] += lead
-    s = reverb(s, wet=0.4, decay=0.75)
+    s[:, 0] += lead * 1.25
+    s[:, 1] += lead * 1.45
+    s = reverb(s, wet=0.3, decay=0.6)
     # 난타: 거꾸로 친 스네어로 마디를 빨아들이고, 비트크러시한 킥·스네어로 칸 사이를 메운다
     rev = SNARE[::-1]
     crushed_k = bitcrush(KICK, 4, 8)
@@ -508,10 +616,10 @@ def layer_lead():
         if bar % 4 == 2:
             # 꽹과리 몰아치기: 마디 뒤 반을 열린 '갱' 16분음으로 점점 세게 (판굿이 달아오른다)
             for i in range(8):
-                place(s, at(b + 8 + i), KKAENG, 0.18 + 0.05 * i, pan=0.3)
+                place(s, at(b + 8 + i), KKAENG, 0.3 + 0.08 * i, pan=0.3)
         if bar >= 16 and bar % 4 == 0:
             for i in range(8):   # 뒤 16마디: 마디 첫머리를 32분음 '깍'으로 쪼갠다
-                place(s, at(b + 0.5 * i), KKAK, 0.3, pan=0.3)
+                place(s, at(b + 0.5 * i), KKAK, 0.5, pan=0.3)
         if bar % 4 == 1:
             # 64분음 말더듬기: 스네어를 점점 높게
             for i in range(8):
@@ -576,12 +684,12 @@ def make_prelude():
     s[:, 1] += np.roll(bed, 300)
     place_sec(s, 0, JING, 1.0, pan=0.1)
     place_sec(s, at(64), JING, 0.7, pan=0.1)
-    # 대금 독주: 길게 끌며 꺾고 떤다
-    lead = daegeum([(4, 26, 74, 1.0), (32, 8, 77, 0.0), (40, 12, 79, 1.0), (52, 12, 77, 0.0),
+    # 해금 독주: 길게 끌며 꺾고 떤다
+    lead = haegeum([(4, 26, 74, 1.0), (32, 8, 77, 0.0), (40, 12, 79, 1.0), (52, 12, 77, 0.0),
                     (64, 16, 81, 1.0), (80, 8, 79, 0.0), (88, 8, 77, 0.0), (96, 22, 74, 1.0)])[: n]
     ld = np.zeros((n, 2))
-    ld[:, 0] = lead * 0.85
-    ld[:, 1] = lead
+    ld[:, 0] = lead * 1.3
+    ld[:, 1] = lead * 1.45
     s += reverb(ld, wet=0.55, decay=0.9) * 0.9
     # 장구: 4마디부터 박 → 8분 → 16분으로 촘촘해진다
     for bar in range(4, PRE_BARS):
@@ -612,11 +720,25 @@ def make_prelude():
 def make_drop(stems_hard):
     """드롭 8마디: 첫 박에 징·크래시·서브 드롭·큰 킥이 함께 터지고, 네 층이 모두 가장 센 소리(뒤 16마디 구간)로 몰아친다"""
     s = stems_hard.copy()
+    # 추임새가 들리도록 첫 0.55초 동안 연주를 비켜 준다 (징·킥·서브 드롭·꽹과리 첫 타는 아래에서 그대로 더한다)
+    duck = np.ones(len(s))
+    a, b = int(0.55 * SR), int(0.75 * SR)
+    duck[:a] = 0.4
+    duck[a:b] = np.linspace(0.4, 1.0, b - a)
+    s *= duck[:, None]
     place_sec(s, 0, JING, 1.1, pan=0.1)
     place_sec(s, 0, CRASH, 0.9, pan=-0.2)
     place_sec(s, 0, sub_drop(), 0.9)
     place_sec(s, 0, KICK, 1.2)
-    place_sec(s, 0, KKAENG, 1.0, pan=0.25)
+    place_sec(s, 0, KKAENG, 1.3, pan=0.25)
+    # 추임새: 첫 박에 '얼쑤!' (드롭이 터지는 순간 판이 함께 외친다), 4마디째에 '어이!'
+    ch = np.zeros((int(0.75 * SR), 2))
+    v = chuimsae_eolssu()
+    ch[:, 0], ch[:, 1] = v * 0.95, v
+    ch = reverb(ch, wet=0.35, decay=0.5)
+    s[: len(ch)] += ch * 2.4
+    v2 = chuimsae_eoi()
+    place_sec(s, at(64) + int(0.05 * SR), v2, 1.8, pan=-0.1)
     # 4마디째에 한 번 더: 징 + 꽹과리 '갱' 연타
     place_sec(s, at(64), JING, 0.8, pan=0.1)
     for i in range(8):
@@ -655,7 +777,7 @@ def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else "."
     stems = [fold(layer_base()), fold(layer_drums()), fold(layer_gayageum()), fold(layer_lead())]
     # 층마다 무게를 정하고, 네 층을 다 더해도 넘치지 않게 같은 배율로 맞춘다
-    weights = [1.5, 1.0, 1.05, 0.8]
+    weights = [2.0, 0.85, 1.7, 0.8]
     stems = [s * w for s, w in zip(stems, weights)]
     peak = np.max(np.abs(sum(stems)))
     g = 0.92 / peak
