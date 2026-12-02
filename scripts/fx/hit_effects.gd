@@ -103,6 +103,13 @@ func heal_text(pos: Vector3, amount: float) -> void:
 	_pop_label(pos + Vector3(0.6, 2.0, 0.0), "+%d 먹" % int(round(amount)), 80, 0.8)
 
 
+## 방패에 막혔다: 쇠에 튕기는 불꽃과 작은 고리, "막힘" 문구 (dir = 공격이 날아간 방향)
+func block_hit(pos: Vector3, dir: Vector3) -> void:
+	_sparks(pos, -dir, 14, 6.0, 14.0, 0.25, 70.0)
+	_ring(pos, 1.4, 0.16)
+	_pop_label(pos + Vector3.UP * 1.2, "막힘", 70, 0.45)
+
+
 ## 패링 성공 문구 (플레이어 머리 위)
 func parry_text(pos: Vector3) -> void:
 	_pop_label(pos + Vector3.UP * 2.4, "PARRY", 120, 0.7)

@@ -6,6 +6,8 @@ extends RefCounted
 ##       발판 = 옅은 담황색
 ##   - 하늘·안개: 종이빛 하늘과 거리 안개 → 먼 곳이 먹이 번지듯 흐려진다
 ##   - 먼 산: 외벽 밖에 겹겹이 선 산수화 봉우리 (안개에 묻혀 옅어진다)
+## 스테이지마다 색이 다르다 (STAGE_LOOKS): 1장 한낮 화선지, 2장 푸른 새벽 절벽, 3장 노을 진 먹구름 성채.
+## 흑백 이펙트와 붉은 경고(GDD 8.3)가 묻히지 않도록 바닥은 늘 중간 밝기의 종이빛으로 둔다.
 
 const InkWash := preload("res://scripts/combat/ink_wash_look.gd")
 
@@ -13,6 +15,38 @@ const InkWash := preload("res://scripts/combat/ink_wash_look.gd")
 const TINT_WALL := Color(0.36, 0.34, 0.3)
 const TINT_CLIMB := Color(0.13, 0.19, 0.28)
 const TINT_PLATFORM := Color(0.5, 0.42, 0.28)
+
+## 스테이지별 분위기. 키가 없으면 1장 값을 쓴다
+const STAGE_LOOKS := [
+	{  # 1장 · 먹의 뜰: 한낮의 화선지
+		"paper": Color(0.17, 0.158, 0.13), "block_paper": Vector3(0.36, 0.34, 0.29),
+		"wall": TINT_WALL, "climb": TINT_CLIMB, "platform": TINT_PLATFORM,
+		"sky_top": Color(0.72, 0.7, 0.64), "sky_horizon": Color(0.86, 0.83, 0.76),
+		"fog": Color(0.84, 0.81, 0.74), "fog_density": 0.0045,
+		"sun": Color(1.0, 0.97, 0.9), "sun_energy": 1.05, "sun_rot": Vector3(-55, -35, 0),
+		"ambient": 0.9, "mountain": Color(0.22, 0.24, 0.27),
+	},
+	{  # 2장 · 절벽 서고: 푸른 새벽, 쪽빛 안개
+		"paper": Color(0.13, 0.15, 0.16), "block_paper": Vector3(0.3, 0.33, 0.35),
+		"wall": Color(0.27, 0.3, 0.32), "climb": Color(0.08, 0.16, 0.3), "platform": Color(0.36, 0.38, 0.33),
+		"sky_top": Color(0.42, 0.5, 0.6), "sky_horizon": Color(0.7, 0.76, 0.8),
+		"fog": Color(0.62, 0.69, 0.75), "fog_density": 0.006,
+		"sun": Color(0.85, 0.9, 1.0), "sun_energy": 0.95, "sun_rot": Vector3(-38, 30, 0),
+		"ambient": 1.0, "mountain": Color(0.16, 0.2, 0.27),
+	},
+	{  # 3장 · 먹구름 성채: 노을과 먹구름
+		"paper": Color(0.16, 0.14, 0.12), "block_paper": Vector3(0.35, 0.31, 0.27),
+		"wall": Color(0.3, 0.25, 0.22), "climb": Color(0.12, 0.14, 0.24), "platform": Color(0.46, 0.33, 0.2),
+		"sky_top": Color(0.4, 0.34, 0.35), "sky_horizon": Color(0.82, 0.7, 0.58),
+		"fog": Color(0.7, 0.63, 0.56), "fog_density": 0.0055,
+		"sun": Color(1.0, 0.86, 0.72), "sun_energy": 1.0, "sun_rot": Vector3(-30, -120, 0),
+		"ambient": 0.85, "mountain": Color(0.14, 0.12, 0.14),
+	},
+]
+
+
+static func look(stage: int) -> Dictionary:
+	return STAGE_LOOKS[clampi(stage, 0, STAGE_LOOKS.size() - 1)]
 
 const FLOOR_SHADER := """
 shader_type spatial;
@@ -78,46 +112,45 @@ void fragment() {
 static var _floor_shader: Shader
 
 
-static func floor_material() -> ShaderMaterial:
+static func floor_material(stage := 0) -> ShaderMaterial:
 	if _floor_shader == null:
 		_floor_shader = Shader.new()
 		_floor_shader.code = FLOOR_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = _floor_shader
+	var p: Color = look(stage)["paper"]
+	m.set_shader_parameter("paper", Vector3(p.r, p.g, p.b))
 	return m
 
 
 ## 벽·발판 재질. kind: "wall" / "climb" / "platform"
-static func block_material(size: Vector3, kind: String) -> ShaderMaterial:
-	var tint := TINT_WALL
-	match kind:
-		"climb":
-			tint = TINT_CLIMB
-		"platform":
-			tint = TINT_PLATFORM
+static func block_material(size: Vector3, kind: String, stage := 0) -> ShaderMaterial:
+	var lk := look(stage)
+	var tint: Color = lk.get(kind, lk["wall"])
 	var m := InkWash.body_material(size, tint, randf() * 100.0)
 	m.set_shader_parameter("outline_width", 0.12)          # 큰 블록이라 먹선을 조금 굵게
 	m.set_shader_parameter("stripes", 1.0 if kind == "climb" else 0.0)
 	m.set_shader_parameter("holes", 0.35)                  # 큰 면에 하얀 얼룩이 생기지 않게 고르게 칠한다
-	m.set_shader_parameter("paper", Vector3(0.36, 0.34, 0.29))
+	m.set_shader_parameter("paper", lk["block_paper"])
 	return m
 
 
 ## 종이빛 하늘 + 거리 안개
-static func environment() -> Environment:
+static func environment(stage := 0) -> Environment:
+	var lk := look(stage)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.72, 0.7, 0.64)
-	sky_mat.sky_horizon_color = Color(0.86, 0.83, 0.76)
-	sky_mat.ground_horizon_color = Color(0.86, 0.83, 0.76)
-	sky_mat.ground_bottom_color = Color(0.7, 0.68, 0.62)
+	sky_mat.sky_top_color = lk["sky_top"]
+	sky_mat.sky_horizon_color = lk["sky_horizon"]
+	sky_mat.ground_horizon_color = lk["sky_horizon"]
+	sky_mat.ground_bottom_color = (lk["sky_horizon"] as Color).darkened(0.18)
 	sky_mat.sun_angle_max = 20.0
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = lk["ambient"]
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# 블룸: 밝기 1을 넘는 발광(탄, 적의 눈, 패링 부채꼴)만 번지게 (GDD 9.1)
 	env.glow_enabled = true
@@ -127,18 +160,18 @@ static func environment() -> Environment:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	# 거리 안개: 먼 곳이 종이색으로 번지며 흐려진다 (산수화의 여백)
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.84, 0.81, 0.74)
-	env.fog_density = 0.0045
+	env.fog_light_color = lk["fog"]
+	env.fog_density = lk["fog_density"]
 	env.fog_sky_affect = 0.0
 	return env
 
 
 ## 외벽 밖의 먼 산: 겹겹이 선 봉우리. 가까운 줄은 짙고, 먼 줄은 안개에 묻힌다
-static func add_mountains(parent: Node3D, arena_half: float) -> void:
+static func add_mountains(parent: Node3D, arena_half: float, stage := 0) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2718
+	rng.seed = 2718 + stage * 101
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.24, 0.27)
+	mat.albedo_color = look(stage)["mountain"]
 	mat.roughness = 1.0
 	for ring in 2:
 		var dist := arena_half + 45.0 + ring * 70.0

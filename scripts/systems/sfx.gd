@@ -1,6 +1,8 @@
 extends Node
-## 효과음: 오디오 파일 없이 코드로 합성한 소리를 재생한다.
-## res://assets/sfx/<이름>.ogg|.wav|.mp3 파일이 있으면 그 파일을 대신 쓴다 → 나중에 실제 소리로 바꿔 끼우기 쉽게.
+## 효과음: res://assets/sfx/<이름>.ogg|.wav|.mp3 파일이 있으면 그 파일을, 없으면 코드로 합성한 소리를 재생한다.
+## 같은 소리의 변형(<이름>_2 … <이름>_5)이 있으면 낼 때마다 그중 하나를 고른다 (타격음이 단조롭지 않게).
+## 파일은 모두 CC0(저작권 포기) 소리이고, 출처는 assets/sfx/CREDITS.md.
+## 경고음(예고·붉은 예고)과 적 사격음, 레이저처럼 판독이 중요한 소리는 일부러 합성음을 쓴다.
 ##
 ## 쓰는 법 (그룹 "sfx"):
 ##   sfx.play("swing")                         화면 전체에 들리는 소리 (플레이어 동작)
@@ -27,7 +29,11 @@ const LEVEL := {
 	"enemy_shoot": [-10.0, 0.08], "enemy_shoot_red": [-8.0, 0.06], "rush": [-7.0, 0.06],
 	"shape": [-6.0, 0.0], "pull": [-4.0, 0.03],
 	"wave_start": [-5.0, 0.0], "clear": [-4.0, 0.0],
+	"laser_charge": [-9.0, 0.0], "laser": [-10.0, 0.03], "dive": [-7.0, 0.05], "slam": [-2.0, 0.04],
+	"shield_block": [-4.0, 0.06], "shield_bash": [-6.0, 0.05],
+	"portal_open": [-4.0, 0.0], "stage_travel": [-3.0, 0.0],
 }
+const VARIANTS := 5  ## <이름>, <이름>_2 … <이름>_5
 
 @export var enabled := true
 @export var master_db := 0.0
@@ -65,7 +71,8 @@ func play(sound: String, vol_db := 0.0, pitch := 1.0) -> void:
 	var lv: Array = LEVEL.get(sound, [0.0, 0.0])
 	var p := _players[_next]
 	_next = (_next + 1) % POOL
-	p.stream = _streams[sound]
+	var choices: Array = _streams[sound]
+	p.stream = choices[_rng.randi() % choices.size()]
 	p.volume_db = master_db + float(lv[0]) + vol_db
 	p.pitch_scale = maxf(0.05, pitch * (1.0 + _rng.randf_range(-1.0, 1.0) * float(lv[1])))
 	p.play()
@@ -113,18 +120,35 @@ func _build_all() -> void:
 		"pull": func(): return _mix([_whoosh(0.36, 5200.0, 280.0, 0.9), _thump(0.3, 90.0, 140.0, 9.0)], [1.0, 0.6]),
 		"wave_start": func(): return _mix([_ring([196.0, 293.7, 395.0, 523.0, 788.0], 1.3, 3.0), _thump(0.4, 110.0, 50.0, 8.0)], [1.0, 0.7]),
 		"clear": func(): return _arp([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 0.9, 4.0, "tri"),
+		# 포탑형 레이저: 모이는 소리와 지지는 소리 (레이저는 판독용이라 합성음)
+		"laser_charge": func(): return _tone(0.8, 220.0, 880.0, "saw", 0.7, 2.0),
+		"laser": func(): return _mix([_tone(1.2, 92.0, 98.0, "saw", 0.02, 0.6), _tone(1.2, 184.0, 190.0, "square", 0.02, 0.6), _burst(1.2, 0.8, 4000.0)], [0.6, 0.25, 0.3]),
+		# 공중형 내리찍기
+		"dive": func(): return _whoosh(0.5, 2400.0, 300.0, 0.8),
+		"slam": func(): return _mix([_thump(0.6, 110.0, 30.0, 6.0), _burst(0.4, 9.0, 1400.0)], [1.0, 0.8]),
+		# 방패형: 방패에 막힘 / 밀치기
+		"shield_block": func(): return _mix([_ring([620.0, 931.0, 1302.0], 0.3, 14.0), _burst(0.03, 120.0, 6000.0)], [1.0, 0.6]),
+		"shield_bash": func(): return _whoosh(0.28, 300.0, 2200.0, 0.9),
+		# 스테이지 출구가 열린다 / 다음 스테이지로 넘어간다
+		"portal_open": func(): return _arp([392.0, 523.25, 659.25, 783.99], 0.06, 0.9, 4.0, "sine"),
+		"stage_travel": func(): return _whoosh(1.1, 200.0, 3800.0, 0.7),
 	}
 	for sound in recipes:
-		var file := _file_override(sound)
-		_streams[sound] = file if file else _to_wav(recipes[sound].call())
+		var files := _file_overrides(sound)
+		_streams[sound] = files if not files.is_empty() else [_to_wav(recipes[sound].call())]
 
 
-func _file_override(sound: String) -> AudioStream:
-	for ext in ["ogg", "wav", "mp3"]:
-		var path := "%s%s.%s" % [FILE_DIR, sound, ext]
-		if ResourceLoader.exists(path):
-			return load(path) as AudioStream
-	return null
+## <이름>.ogg 와 변형 <이름>_2.ogg … 를 모두 찾는다
+func _file_overrides(sound: String) -> Array:
+	var out := []
+	for i in VARIANTS:
+		var stem := sound if i == 0 else "%s_%d" % [sound, i + 1]
+		for ext in ["ogg", "wav", "mp3"]:
+			var path := "%s%s.%s" % [FILE_DIR, stem, ext]
+			if ResourceLoader.exists(path):
+				out.append(load(path) as AudioStream)
+				break
+	return out
 
 
 func _buf(sec: float) -> PackedFloat32Array:

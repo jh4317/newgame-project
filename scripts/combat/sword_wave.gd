@@ -127,6 +127,12 @@ func _on_body_entered(body: Node) -> void:
 		if _hit.has(id):
 			return
 		_hit[id] = true
+		# 방패형: 날아온 쪽이 방패 정면이면 막혀 사라진다
+		if body.has_method("blocks_hit") and bool(body.call("blocks_hit", global_position - velocity.normalized() * 2.0)):
+			get_tree().call_group("combat_events", "on_blocked", body, global_position)
+			_detach_spray()
+			queue_free()
+			return
 		var killed: bool = body.call("take_damage", damage)
 		hit_enemy.emit(body, killed)
 		return

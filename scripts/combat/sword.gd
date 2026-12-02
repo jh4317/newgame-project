@@ -13,6 +13,7 @@ signal swung(combo_index: int)
 signal hit_enemy(enemy: Node, killed: bool, melee: bool, kind: String)
 ## 먹 폭발: 먹이 기준치 이상 쌓인 적을 근접으로 베어 추가 피해를 줬다
 signal ink_burst(enemy: Node, bonus: float, killed: bool)
+signal blocked(enemy: Node)  ## 방패형이 정면에서 베기를 막았다
 
 const SwordWave := preload("res://scripts/combat/sword_wave.gd")
 
@@ -277,6 +278,10 @@ func _melee_hits(finisher: bool, reach_mul: float) -> Array:
 		if flat.length() > 0.5 and aim.angle_to(flat.normalized()) > half:
 			continue
 		hit.append(e)
+		# 방패형: 정면에서 벤 공격은 방패에 막힌다 (먹도 묻지 않는다). 옆·뒤로 돌아 들어가야 한다
+		if e.has_method("blocks_hit") and bool(e.call("blocks_hit", player.global_position)):
+			blocked.emit(e)
+			continue
 		# 먹이 기준치 이상이면 먼저 전부 터뜨려 추가 피해, 그 뒤 이번 베기의 먹을 새로 묻힌다
 		var ink: Node = e.get("ink")
 		var bonus := 0.0

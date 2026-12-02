@@ -87,6 +87,11 @@ func _on_body_entered(body: Node) -> void:
 	elif body.is_in_group("enemy"):
 		if not reflected:
 			return  # 적끼리는 맞지 않는다
+		# 방패형: 되받아친 탄도 방패 정면에 맞으면 막힌다
+		if body.has_method("blocks_hit") and bool(body.call("blocks_hit", global_position - velocity.normalized() * 2.0)):
+			get_tree().call_group("combat_events", "on_blocked", body, global_position)
+			queue_free()
+			return
 		get_tree().call_group("hit_fx", "reflect_hit", global_position, velocity.normalized(), damage)
 		var ink: Node = body.get("ink")
 		# 먹이 가득 찬 적에게 반사탄이 맞으면 '먹 끌어당김' (GDD 3.8) — 판정은 맞기 전 상태로
